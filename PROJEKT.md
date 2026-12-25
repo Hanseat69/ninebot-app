@@ -25,6 +25,7 @@
 | 2026-09-30 | Wartungsintervalle aus dem Produkt-Handbuch F2 (Abschnitt 3) | Herstellerangaben statt Schätzwerte |
 | 2026-10-04 | Keine PWA, kein Zugriff auf Segway-Cloud | kein Web Bluetooth auf iOS; offizielle API nur für Sharing-Flotten |
 | 2026-12-25 | Projekt-Standards Stufe M; Paket 1 als 1.1.0 | Fehler sichtbar machen vor dem ersten echten Test |
+| 2026-12-25 | Paket 2 als 1.2.0; Dokumente in der Sicherung nur per Schalter | Sicherung im Klartext; PDFs enthalten persönliche Daten |
 
 ## Daten
 
@@ -37,6 +38,9 @@ Alle Dateien liegen im App-Container auf dem iPhone (Teil des normalen iPhone-Ba
 | `Documents/Fahrtenbuch/aktuelle-fahrt.json` | Zwischenstand der laufenden Fahrt |
 | `Library/Application Support/Dokumente/` | Dokument-PDFs (Dateischutz „complete“) und `dokumente.json` |
 | UserDefaults | gemerkter Scooter, Automatik, Wetter, Wartungsstand, Favoriten |
+| `Documents/Sicherungen/` | automatische Sicherungen vor jedem Import (in der Dateien-App sichtbar) |
+
+Sicherungsformat: JSON, `format: 1` (`Backup.swift`). Der gemerkte Scooter ist nicht enthalten, weil seine Bluetooth-Kennung je iPhone verschieden ist.
 
 ## Abhängigkeiten
 
@@ -65,11 +69,12 @@ Alle Dateien liegen im App-Container auf dem iPhone (Teil des normalen iPhone-Ba
 - Stimmen die angezeigten Werte (Register aus ninebot-ble) beim F2 Pro?
 - Funktioniert das Schreiben von Tempolimit, Rekuperation, Tempomat und Rücklicht? (Referenz liest diese Register nur.)
 - Reifendruck: Handbuch nennt 42–48 psi (technische Daten) und 50–55 psi (Wartungsplan) – welcher gilt?
-- Liest Xcode die Version korrekt aus `project.yml` (sichtbar ab 1.1.0 in der Hilfe)?
+- ~~Liest Xcode die Version korrekt aus `project.yml`?~~ Ja, geprüft an der gebauten App 1.1.0 (2) am 2026-12-25.
+- Ein Import mit Dokumenten ist nicht atomar: Bricht er nach den Fahrten ab, sind diese schon ersetzt. Abhilfe heute: die automatische Sicherung einspielen.
 
 ## Ideen
 
-- Paket 2 (Version 1.2.0): Fehlerbanner mit „Details kopieren“ (technischer Text + Version + Zeitstempel), globaler Fehler-Handler, JSON-Export/-Import aller Daten mit Vorschau und automatischer Sicherung vor dem Import.
+- ~~Paket 2 (Version 1.2.0): Fehlerbanner mit „Details kopieren“, globaler Fehler-Handler, JSON-Export/-Import mit Vorschau und automatischer Sicherung vor dem Import.~~ Erledigt in 1.2.0 (2026-12-25).
 - Fahrtenbuch als eine Datei pro Fahrt (schneller bei vielen Fahrten).
 - Teilen-Kopie von Dokumenten nach dem Teilen löschen.
 - TestFlight-Verteilung mit bezahltem Apple-Entwicklerkonto (99 €/Jahr).

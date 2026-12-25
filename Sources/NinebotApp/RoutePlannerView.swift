@@ -15,7 +15,7 @@ import CoreLocation
 struct RoutePlannerView: View {
     @EnvironmentObject private var model: ScooterModel
     @StateObject private var planner = RoutePlanner()
-    @StateObject private var favorites = FavoritePlaces()
+    @ObservedObject private var favorites = FavoritePlaces.shared
     @State private var favoriteName = ""
     @State private var askingFavoriteName = false
     var demoQuery: String? = nil

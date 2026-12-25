@@ -29,6 +29,7 @@ struct MainTabView: View {
     /// Nur für Screenshots: ersetzt den Inhalt eines Tabs durch eine Unterseite.
     var overrideTab: AppTab? = nil
     var override: AnyView? = nil
+    @ObservedObject var errors = ErrorCenter.shared
 
     var body: some View {
         TabView(selection: $selection) {
@@ -47,6 +48,14 @@ struct MainTabView: View {
             content(.help, HelpView())
                 .tabItem { Label("Hilfe", systemImage: "questionmark.circle") }
                 .tag(AppTab.help)
+        }
+        .safeAreaInset(edge: .top) {
+            // Fehler, die zu keinem bestimmten Bildschirm gehören (Absturz, Export, Import)
+            if let issue = errors.issue {
+                ProblemBanner(text: issue) { errors.dismiss() }
+                    .padding()
+                    .background(.regularMaterial)
+            }
         }
     }
 

@@ -9,6 +9,7 @@ struct NinebotAppApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        ErrorCenter.shared.installCrashHandler()
         #if DEBUG
         if let screen = DemoMode.screen {
             DemoData.load(screen: screen, model: model, documents: documents)

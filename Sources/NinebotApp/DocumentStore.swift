@@ -205,6 +205,40 @@ final class DocumentStore: ObservableObject {
         guard save() else { throw AppError(message: problem ?? "Speichern fehlgeschlagen.") }
     }
 
+    // MARK: - Datensicherung
+
+    /// Alle Dokumente mit ihren PDFs, für eine Datensicherung. Nur entsperrt möglich.
+    func backupEntries() throws -> [DocumentBackup] {
+        guard isAccessible else { throw AppError(message: "Die Dokumente sind gesperrt. Bitte zuerst mit Face ID entsperren.") }
+        return try documents.map { document in
+            do {
+                return DocumentBackup(document: document, pdf: try Data(contentsOf: fileURL(for: document)))
+            } catch {
+                throw AppError(message: "„\(document.title.isEmpty ? document.kind.title : document.title)“ konnte nicht gelesen werden: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Für den Import einer Datensicherung: ersetzt alle Dokumente. Erst werden
+    /// alle neuen PDFs geschrieben, dann die alten entfernt.
+    func replaceAll(_ entries: [DocumentBackup]) throws {
+        guard isAccessible else { throw AppError(message: "Die Dokumente sind gesperrt. Bitte zuerst mit Face ID entsperren.") }
+        let oldFiles = Set(documents.map { $0.fileName })
+        var newDocuments: [ScooterDocument] = []
+        for entry in entries {
+            var document = entry.document
+            document.fileName = "\(document.id.uuidString).pdf"
+            try write(entry.pdf, to: fileURL(for: document))
+            newDocuments.append(document)
+        }
+        documents = newDocuments
+        guard save() else { throw AppError(message: problem ?? "Die Dokumentenliste konnte nicht gespeichert werden.") }
+        let keep = Set(newDocuments.map { $0.fileName })
+        for name in oldFiles.subtracting(keep) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))   // Aufräumen; Fehler unkritisch
+        }
+    }
+
     func setArchived(_ id: UUID, _ archived: Bool, save shouldSave: Bool = true) {
         guard let i = documents.firstIndex(where: { $0.id == id }) else { return }
         documents[i].archived = archived

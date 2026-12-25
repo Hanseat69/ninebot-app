@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct ScooterView: View {
     @EnvironmentObject private var model: ScooterModel
@@ -22,9 +23,14 @@ struct ScooterView: View {
             ScrollViewReader { proxy in
             List {
                 Section {
-                    HStack(spacing: 12) {
-                        if model.isBusy { ProgressView() }
-                        Text(model.statusText)
+                    if case .failed = model.state {
+                        // Fehlgeschlagen: als Meldung mit „Details kopieren“
+                        ProblemBanner(text: model.statusText)
+                    } else {
+                        HStack(spacing: 12) {
+                            if model.isBusy { ProgressView() }
+                            Text(model.statusText)
+                        }
                     }
                     if let message = model.message {
                         Text(message).font(.footnote).foregroundColor(.secondary)
@@ -249,6 +255,11 @@ struct ScooterView: View {
                     }
                 }
             }
+            NavigationLink {
+                BackupView()
+            } label: {
+                Label("Datensicherung", systemImage: "externaldrive")
+            }
         }
     }
 
@@ -291,25 +302,50 @@ struct Badge: View {
     }
 }
 
-/// Auffällige Meldung für Fehler und Warnungen, mit Knopf zum Ausblenden.
+/// Auffällige Meldung für Fehler und Warnungen: Klartext, „Details kopieren“
+/// (Meldung + Version + Zeitpunkt + Gerät) und Knopf zum Ausblenden.
 struct ProblemBanner: View {
     let text: String
-    let onDismiss: () -> Void
+    var onDismiss: (() -> Void)? = nil
+    /// Zeitpunkt, zu dem die Meldung erschien — kommt in die kopierten Details.
+    @State private var shownAt = Date()
+    @State private var copied = false
+
+    init(text: String, onDismiss: (() -> Void)? = nil) {
+        self.text = text
+        self.onDismiss = onDismiss
+    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundColor(.orange)
-            Text(text)
-                .font(.footnote)
-                .textSelection(.enabled)   // lange drücken zum Kopieren
-            Spacer(minLength: 0)
-            Button {
-                onDismiss()
-            } label: {
-                Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(.orange)
+                Text(text)
+                    .font(.footnote)
+                    .textSelection(.enabled)
+                Spacer(minLength: 0)
+                if let onDismiss = onDismiss {
+                    Button {
+                        onDismiss()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .buttonStyle(.plain)
+            Button {
+                UIPasteboard.general.string = AppInfo.diagnostics(for: text, time: shownAt)
+                copied = true
+            } label: {
+                Label(copied ? "Kopiert" : "Details kopieren", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .font(.caption)
+            }
+            .buttonStyle(.bordered)
+        }
+        .onChange(of: text) { _ in
+            shownAt = Date()
+            copied = false
         }
     }
 }

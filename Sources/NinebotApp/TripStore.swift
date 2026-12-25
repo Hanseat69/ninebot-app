@@ -291,18 +291,33 @@ final class TripStore: ObservableObject {
         }
     }
 
-    private func save<T: Encodable>(_ value: T, to file: String) {
+    @discardableResult
+    private func save<T: Encodable>(_ value: T, to file: String) -> Bool {
         guard !unreadable.contains(file) else {
             problem = "„\(file)“ wurde nicht gespeichert, weil die Datei beim Start nicht lesbar war. "
                 + "Bitte die App schließen und neu öffnen. \(AppInfo.versionText)"
-            return
+            return false
         }
         do {
             let data = try encoder.encode(value)
             try data.write(to: folder.appendingPathComponent(file), options: .atomic)
+            return true
         } catch {
             problem = "Speichern von „\(file)“ fehlgeschlagen: \(error.localizedDescription). \(AppInfo.versionText)"
+            return false
         }
+    }
+
+    /// Für den Import einer Datensicherung: ersetzt Fahrten und Akku-Verlauf.
+    func replaceAll(trips newTrips: [Trip], snapshots newSnapshots: [BatterySnapshot]) throws {
+        let sortedTrips = newTrips.sorted { $0.start > $1.start }
+        let sortedSnapshots = newSnapshots.sorted { $0.date < $1.date }
+        guard save(sortedTrips, to: TripStore.tripsFile),
+              save(sortedSnapshots, to: TripStore.snapshotsFile) else {
+            throw AppError(message: problem ?? "Das Fahrtenbuch konnte nicht gespeichert werden.")
+        }
+        trips = sortedTrips
+        snapshots = sortedSnapshots
     }
 
     func dismissProblem() {

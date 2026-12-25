@@ -244,6 +244,10 @@ private struct AppHelp: View {
                 HelpText(title: "Reichweitenkreis", text: "Ohne gewähltes Ziel zeigt die Karte, wie weit du kommst: grün hin und zurück, orange nur hin.")
                 HelpText(title: "Favoriten", text: "Ein gewähltes Ziel über „Als Favorit speichern“ als Zuhause, Arbeit oder mit eigenem Namen sichern. Zum Löschen nach links wischen.")
             }
+            Section("Datensicherung und Fehler") {
+                HelpText(title: "Sicherung", text: "Scooter-Tab → Datensicherung: Fahrten, Akku-Verlauf, Wartung, Favoriten und Einstellungen als Datei sichern, am besten in iCloud Drive. Dokumente nur auf Wunsch. Vor jedem Einspielen sichert die App den aktuellen Stand automatisch (Dateien → Auf meinem iPhone → Scooterbrise → Sicherungen).")
+                HelpText(title: "Fehler melden", text: "Bei jeder Fehlermeldung „Details kopieren“ tippen und den Text weitergeben. Er enthält Version, Zeitpunkt und Gerät.")
+            }
             Section("Datenschutz") {
                 HelpText(title: "Auf dem iPhone", text: "Fahrten, Akku-Verlauf und Wartung werden nur auf deinem iPhone gespeichert. Kein Konto, keine Werbung, kein Tracking.")
                 HelpText(title: "Internet", text: "Karten, Adressen und Routen kommen von Apple Karten. Wetter (nur wenn eingeschaltet) von Open-Meteo, mit auf ca. 1 km gerundetem Standort.")

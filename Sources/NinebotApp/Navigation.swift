@@ -485,6 +485,9 @@ struct FavoritePlace: Codable, Identifiable, Equatable {
 }
 
 final class FavoritePlaces: ObservableObject {
+    /// Eine gemeinsame Liste, damit auch der Import einer Datensicherung sie ändern kann.
+    static let shared = FavoritePlaces()
+
     @Published private(set) var places: [FavoritePlace] = []
 
     private static let key = "favoritePlaces"
@@ -506,6 +509,12 @@ final class FavoritePlaces: ObservableObject {
         let order = ["Zuhause": 0, "Arbeit": 1]
         places.append(place)
         places.sort { (order[$0.name] ?? 2, $0.name) < (order[$1.name] ?? 2, $1.name) }
+        persist()
+    }
+
+    /// Für den Import einer Datensicherung.
+    func replaceAll(_ newPlaces: [FavoritePlace]) {
+        places = newPlaces
         persist()
     }
 

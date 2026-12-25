@@ -133,6 +133,22 @@ final class MaintenanceStore: ObservableObject {
         }
     }
 
+    /// Für den Import einer Datensicherung: übernimmt Stand und Intervalle;
+    /// Texte und Punkte kommen weiter aus dem Herstellerplan.
+    func replaceAll(_ saved: [MaintenanceItem]) {
+        items = MaintenanceItem.manufacturerPlan.map { planned in
+            guard let old = saved.first(where: { $0.id == planned.id }) else { return planned }
+            var item = planned
+            item.intervalKm = old.intervalKm
+            item.intervalMonths = old.intervalMonths
+            item.lastServiceKm = old.lastServiceKm
+            item.lastServiceDate = old.lastServiceDate
+            item.notified = old.notified
+            return item
+        }
+        save()
+    }
+
     func dueCount(at odometer: Double?) -> Int {
         items.filter { $0.isDue(at: odometer) }.count
     }
