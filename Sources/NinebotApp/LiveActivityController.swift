@@ -15,6 +15,21 @@ final class LiveActivityController {
 
     var isRunning: Bool { activity != nil }
 
+    /// Beendet Anzeigen, die von einem früheren App-Lauf übrig sind (z. B. wenn
+    /// iOS die App mitten in einer Fahrt beendet hat). Beim App-Start aufrufen.
+    func endLeftovers() {
+        guard #available(iOS 16.1, *) else { return }
+        for leftover in Activity<ScooterActivityAttributes>.activities {
+            Task {
+                if #available(iOS 16.2, *) {
+                    await leftover.end(nil, dismissalPolicy: .immediate)
+                } else {
+                    await leftover.end(using: nil, dismissalPolicy: .immediate)
+                }
+            }
+        }
+    }
+
     func start(name: String, start: Date, state: LiveState) {
         guard #available(iOS 16.1, *), activity == nil,
               ActivityAuthorizationInfo().areActivitiesEnabled else { return }

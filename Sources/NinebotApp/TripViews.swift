@@ -14,6 +14,11 @@ struct TripListView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let problem = store.problem {
+                    Section {
+                        ProblemBanner(text: problem) { store.dismissProblem() }
+                    }
+                }
                 if let trip = model.activeTrip {
                     Section("Aktuelle Fahrt") {
                         ValueRow(title: "Seit", value: trip.start.formatted(date: .omitted, time: .shortened))

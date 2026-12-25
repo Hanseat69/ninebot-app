@@ -47,6 +47,8 @@ final class ScooterModel: ObservableObject {
     @Published private(set) var connectedName: String?
     @Published private(set) var isWaitingForKnownScooter = false
     @Published private(set) var message: String?
+    /// Warnung, die auffällig angezeigt wird (z. B. unplausible Werte vom Scooter).
+    @Published private(set) var warning: String?
 
     // MARK: Werte und Einstellungen
     @Published private(set) var liveValues: [ScooterValue] = []
@@ -106,6 +108,11 @@ final class ScooterModel: ObservableObject {
     /// Automatisches Verbinden pausiert (nach „Trennen“ oder drei Fehlversuchen).
     @Published private(set) var autoPaused = false
     private var handshakeFailures = 0
+    /// Letzter angenommener Kilometerstand dieser Verbindung, für die Sprungprüfung.
+    private var lastOdometerReading: (km: Double, time: Date)?
+    /// Erster Kilometerstand einer Verbindung: wird erst übernommen, wenn der
+    /// nächste Wert dazu passt (ein einzelner Ausreißer darf nicht zur Basis werden).
+    private var pendingOdometer: (km: Double, time: Date)?
     private var lastActiveSave = Date.distantPast
 
     private init() {
@@ -130,6 +137,7 @@ final class ScooterModel: ObservableObject {
         locationStatus = location.authorization
         odometer = store.snapshots.last(where: { $0.odometer != nil })?.odometer
 
+        if !DemoMode.isActive { liveActivity.endLeftovers() }
         finishInterruptedTrip()
     }
 
@@ -312,6 +320,8 @@ final class ScooterModel: ObservableObject {
 
         case .authenticated:
             handshakeFailures = 0
+            lastOdometerReading = nil   // Sprungprüfung gilt nur innerhalb einer Verbindung
+            pendingOdometer = nil
             maintenance.requestNotificationPermission()   // für Wartungs-Erinnerungen
             if let scooter = currentScooter { remember(scooter) }
             startTrip()
@@ -385,8 +395,8 @@ final class ScooterModel: ObservableObject {
         session.read(register) { [weak self] result in
             guard let self = self else { return }
             if case .success(let data) = result {
-                self.set(register.format(data), for: register, in: &self.liveValues)
-                self.updateTrip(with: data, from: register)
+                let accepted = self.updateTrip(with: data, from: register)
+                self.set(accepted ? register.format(data) : "unplausibel", for: register, in: &self.liveValues)
             }
             self.readLive(at: i + 1)
         }
@@ -418,7 +428,13 @@ final class ScooterModel: ObservableObject {
                 self.set(register.format(data), for: register, in: &self.values)
                 self.applySetting(data, from: register)
                 if register.id == NinebotRegister.batteryHealth.id {
-                    health = NinebotValue.le16(data)
+                    let value = NinebotValue.le16(data)
+                    if let reason = Plausibility.batteryHealth(value) {
+                        self.reportImplausible(reason)
+                        self.set("unplausibel", for: register, in: &self.values)
+                    } else {
+                        health = value
+                    }
                 }
             case .failure:
                 self.set("–", for: register, in: &self.values)
@@ -514,26 +530,62 @@ final class ScooterModel: ObservableObject {
         refreshWeather(force: false)
     }
 
-    private func updateTrip(with data: [UInt8], from register: NinebotRegister) {
+    /// Übernimmt einen Live-Wert in Fahrt, Wartung und Anzeige. Gibt false zurück,
+    /// wenn der Wert unplausibel war und verworfen wurde.
+    @discardableResult
+    private func updateTrip(with data: [UInt8], from register: NinebotRegister) -> Bool {
         switch register.id {
         case NinebotRegister.batteryPercent.id:
             let percent = NinebotValue.le16(data)
+            if let reason = Plausibility.batteryPercent(percent) {
+                reportImplausible(reason)
+                return false
+            }
             batteryPercent = percent
             if activeTrip?.startBattery == nil { activeTrip?.startBattery = percent }
             activeTrip?.endBattery = percent
         case NinebotRegister.totalMileage.id:
             let km = NinebotValue.kilometers(data)
+            let reference = lastOdometerReading ?? pendingOdometer
+            let elapsed = reference.map { Date().timeIntervalSince($0.time) } ?? 0
+            if let reason = Plausibility.odometer(km, previous: reference?.km, elapsed: elapsed) {
+                reportImplausible(reason)
+                if lastOdometerReading == nil { pendingOdometer = (km, Date()) }   // neuer Kandidat
+                return false
+            }
+            if lastOdometerReading == nil && pendingOdometer == nil {
+                pendingOdometer = (km, Date())   // erst beim nächsten passenden Wert übernehmen
+                return true
+            }
+            pendingOdometer = nil
+            lastOdometerReading = (km, Date())
             odometer = km
             maintenance.update(odometer: km)
             if activeTrip?.startOdometer == nil { activeTrip?.startOdometer = km }
             activeTrip?.endOdometer = km
         case NinebotRegister.remainingRange.id:
-            remainingRangeKm = Double(NinebotValue.le16(data)) / 100
+            let km = Double(NinebotValue.le16(data)) / 100
+            if let reason = Plausibility.remainingRange(km) {
+                reportImplausible(reason)
+                return false
+            }
+            remainingRangeKm = km
         default:
-            return
+            return true
         }
         activeTrip?.end = Date()
         liveActivity.update(liveState)
+        return true
+    }
+
+    /// Sichtbar melden statt still korrigieren; mit Version zum Weitergeben.
+    private func reportImplausible(_ reason: String) {
+        let text = "Unplausibler Wert vom Scooter verworfen: \(reason). \(AppInfo.versionText)"
+        if warning != text { warning = text }
+    }
+
+    func dismissWarning() {
+        warning = nil
     }
 
     private func record(_ locations: [CLLocation]) {

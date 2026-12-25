@@ -9,6 +9,7 @@ struct ScooterView: View {
     @EnvironmentObject private var model: ScooterModel
     @EnvironmentObject private var maintenance: MaintenanceStore
     @EnvironmentObject private var documents: DocumentStore
+    @EnvironmentObject private var trips: TripStore
     /// Nur für Screenshots: zu diesem Abschnitt scrollen.
     var scrollTarget: String? = nil
 
@@ -27,6 +28,12 @@ struct ScooterView: View {
                     }
                     if let message = model.message {
                         Text(message).font(.footnote).foregroundColor(.secondary)
+                    }
+                    if let warning = model.warning {
+                        ProblemBanner(text: warning) { model.dismissWarning() }
+                    }
+                    if let problem = trips.problem {
+                        ProblemBanner(text: problem) { trips.dismissProblem() }
                     }
                 }
 
@@ -52,6 +59,11 @@ struct ScooterView: View {
                 documentsSection.id("documents")
                 maintenanceSection.id("maintenance")
                 automationSection.id("automation")
+                Section {
+                } footer: {
+                    Text(AppInfo.versionText)
+                        .frame(maxWidth: .infinity)
+                }
             }
             .refreshable { model.refreshWeather(force: true) }
             .onAppear {
@@ -276,6 +288,29 @@ struct Badge: View {
             .padding(.vertical, 2)
             .background(Capsule().fill(color))
             .foregroundColor(.white)
+    }
+}
+
+/// Auffällige Meldung für Fehler und Warnungen, mit Knopf zum Ausblenden.
+struct ProblemBanner: View {
+    let text: String
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundColor(.orange)
+            Text(text)
+                .font(.footnote)
+                .textSelection(.enabled)   // lange drücken zum Kopieren
+            Spacer(minLength: 0)
+            Button {
+                onDismiss()
+            } label: {
+                Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
     }
 }
 

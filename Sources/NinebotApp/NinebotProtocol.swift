@@ -233,3 +233,43 @@ extension NinebotRegister {
 
     static let settings: [NinebotRegister] = [kers, cruiseControl, tailLight]
 }
+
+// MARK: - Plausibilität
+
+/// Grenzen für Werte vom Scooter. Unplausible Werte werden gemeldet und
+/// verworfen, nie still korrigiert. Rückgabe: Begründung, oder nil wenn plausibel.
+enum Plausibility {
+    static func batteryPercent(_ value: Int) -> String? {
+        (0...100).contains(value) ? nil : "Akku \(value) % (erlaubt 0–100)"
+    }
+
+    static func batteryHealth(_ value: Int) -> String? {
+        (1...100).contains(value) ? nil : "Akkuzustand \(value) % (erlaubt 1–100)"
+    }
+
+    static func remainingRange(_ km: Double) -> String? {
+        (0...150).contains(km) ? nil : "Restreichweite \(number(km)) km (erlaubt 0–150)"
+    }
+
+    /// `previous` ist der zuletzt in derselben Verbindung gelesene Stand,
+    /// `elapsed` die Zeit seitdem in Sekunden.
+    static func odometer(_ km: Double, previous: Double?, elapsed: TimeInterval) -> String? {
+        guard km >= 0, km <= 100_000 else {
+            return "Kilometerstand \(number(km)) km (erlaubt 0–100.000)"
+        }
+        guard let previous = previous else { return nil }
+        if km < previous - 0.05 {
+            return "Kilometerstand gefallen (\(number(previous)) → \(number(km)) km)"
+        }
+        // Großzügig: höchstens 60 km/h seit dem letzten Wert plus 1 km Spielraum.
+        let maxGain = 1 + max(elapsed, 0) / 3600 * 60
+        if km - previous > maxGain {
+            return "Kilometerstand springt um \(number(km - previous)) km in \(Int(elapsed)) s"
+        }
+        return nil
+    }
+
+    private static func number(_ value: Double) -> String {
+        String(format: "%.1f", locale: Locale(identifier: "de_DE"), value)
+    }
+}

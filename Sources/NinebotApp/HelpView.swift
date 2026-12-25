@@ -44,6 +44,7 @@ struct HelpView: View {
                     NavigationLink { AppHelp() } label: {
                         Label("So funktioniert die App", systemImage: "questionmark.circle")
                     }
+                    ValueRow(title: "Version", value: "\(AppInfo.version) (\(AppInfo.build))")
                 }
             }
             .navigationTitle("Hilfe")

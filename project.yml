@@ -7,6 +7,9 @@ options:
 
 settingGroups:
   unsigned:
+    # Einzige Quelle der Versionsnummer (SemVer) und der Build-Nummer
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "2"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGN_STYLE: Manual
@@ -28,6 +31,8 @@ targets:
       path: Sources/NinebotApp/Info.plist
       properties:
         CFBundleDisplayName: Scooterbrise
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: de
         CFBundleLocalizations: [de]
         NSBluetoothAlwaysUsageDescription: "Wird benötigt, um per Bluetooth mit deinem Scooter zu verbinden"
@@ -62,6 +67,8 @@ targets:
       path: Sources/NinebotWidget/Info.plist
       properties:
         CFBundleDisplayName: Scooterbrise
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: de
         CFBundleLocalizations: [de]
         NSExtension:

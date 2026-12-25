@@ -108,6 +108,11 @@ final class TripStore: ObservableObject {
 
     @Published private(set) var trips: [Trip] = []
     @Published private(set) var snapshots: [BatterySnapshot] = []
+    /// Letzter Lese- oder Speicherfehler, für die Anzeige in der Oberfläche.
+    @Published private(set) var problem: String?
+    /// Dateien, die vorhanden, aber gerade nicht lesbar waren: diese werden
+    /// nicht überschrieben, bis die App neu gestartet wurde.
+    private var unreadable: Set<String> = []
 
     private let folder: URL
     private let encoder = JSONEncoder()
@@ -260,14 +265,48 @@ final class TripStore: ObservableObject {
 
     // MARK: - Dateien
 
+    /// Fehlt die Datei, ist das kein Fehler (erster Start). Ist sie da, aber
+    /// unlesbar, wird sie zur Seite gelegt und gemeldet — sonst würde das
+    /// nächste Speichern sie mit einer leeren Liste überschreiben.
     private func load<T: Decodable>(_ type: T.Type, from file: String) -> T? {
-        guard let data = try? Data(contentsOf: folder.appendingPathComponent(file)) else { return nil }
-        return try? decoder.decode(type, from: data)
+        let url = folder.appendingPathComponent(file)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            unreadable.insert(file)
+            problem = "„\(file)“ konnte nicht geöffnet werden (\(error.localizedDescription))."
+                + " Bis zum nächsten App-Start wird nichts darin gespeichert. \(AppInfo.versionText)"
+            return nil
+        }
+        do {
+            return try decoder.decode(type, from: data)
+        } catch {
+            let backup = FileSafety.setAside(url)
+            problem = "„\(file)“ konnte nicht gelesen werden (\(error.localizedDescription))."
+                + (backup.map { " Die Datei wurde als „\($0)“ gesichert." } ?? "")
+                + " \(AppInfo.versionText)"
+            return nil
+        }
     }
 
     private func save<T: Encodable>(_ value: T, to file: String) {
-        guard let data = try? encoder.encode(value) else { return }
-        try? data.write(to: folder.appendingPathComponent(file), options: .atomic)
+        guard !unreadable.contains(file) else {
+            problem = "„\(file)“ wurde nicht gespeichert, weil die Datei beim Start nicht lesbar war. "
+                + "Bitte die App schließen und neu öffnen. \(AppInfo.versionText)"
+            return
+        }
+        do {
+            let data = try encoder.encode(value)
+            try data.write(to: folder.appendingPathComponent(file), options: .atomic)
+        } catch {
+            problem = "Speichern von „\(file)“ fehlgeschlagen: \(error.localizedDescription). \(AppInfo.versionText)"
+        }
+    }
+
+    func dismissProblem() {
+        problem = nil
     }
 }
 

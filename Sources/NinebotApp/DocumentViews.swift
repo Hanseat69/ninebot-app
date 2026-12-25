@@ -49,6 +49,11 @@ struct DocumentsView: View {
 
     private var documentList: some View {
         List {
+            if let problem = store.problem {
+                Section {
+                    ProblemBanner(text: problem) { store.dismissProblem() }
+                }
+            }
             ForEach(DocumentKind.allCases) { kind in
                 let documents = store.current.filter { $0.kind == kind }
                 Section {
@@ -420,10 +425,16 @@ struct DocumentEditor: View {
         document.validUntil = hasDate ? validUntil : nil
         document.notes = notes
 
-        if existing != nil {
-            store.update(document, newPDF: pdf)
-        } else if let pdf = pdf {
-            store.add(document, pdf: pdf)
+        do {
+            if existing != nil {
+                try store.update(document, newPDF: pdf)
+            } else if let pdf = pdf {
+                try store.add(document, pdf: pdf)
+            }
+        } catch {
+            // Fenster bleibt offen, damit nichts verloren geht.
+            errorText = "Nicht gespeichert: \(error.localizedDescription)"
+            return
         }
         if hasDate { store.requestNotificationPermission() }
         dismiss()

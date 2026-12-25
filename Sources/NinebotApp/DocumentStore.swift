@@ -78,6 +78,11 @@ final class DocumentStore: ObservableObject {
     @Published private(set) var documents: [ScooterDocument] = []
     @Published private(set) var isUnlocked = false
     @Published private(set) var lockError: String?
+    /// Letzter Lese- oder Speicherfehler der Dokumentenliste, für die Anzeige.
+    @Published private(set) var problem: String?
+    /// Erst wenn die Liste gelesen ist, darf sie gespeichert werden — sonst würde
+    /// eine leere Liste die echte überschreiben.
+    private var indexLoaded = false
 
     @Published var requireFaceID: Bool = true {
         didSet { UserDefaults.standard.set(requireFaceID, forKey: Keys.requireFaceID) }
@@ -107,12 +112,31 @@ final class DocumentStore: ObservableObject {
     /// Die Liste (ohne Dateiinhalte) ist auch nach einem Hintergrundstart lesbar,
     /// sobald das iPhone seit dem Neustart einmal entsperrt wurde.
     func reload() {
+        guard FileManager.default.fileExists(atPath: indexURL.path) else {
+            indexLoaded = true   // erster Start: noch keine Dokumente
+            return
+        }
+        let data: Data
+        do {
+            data = try Data(contentsOf: indexURL)
+        } catch {
+            return   // z. B. iPhone seit dem Neustart noch nicht entsperrt: beim Öffnen erneut
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let data = try? Data(contentsOf: indexURL),
-           let saved = try? decoder.decode([ScooterDocument].self, from: data) {
-            documents = saved
+        do {
+            documents = try decoder.decode([ScooterDocument].self, from: data)
+        } catch {
+            let backup = FileSafety.setAside(indexURL)
+            problem = "Die Dokumentenliste konnte nicht gelesen werden (\(error.localizedDescription))."
+                + (backup.map { " Sie wurde als „\($0)“ gesichert; die PDFs selbst sind noch vorhanden." } ?? "")
+                + " \(AppInfo.versionText)"
         }
+        indexLoaded = true
+    }
+
+    func dismissProblem() {
+        problem = nil
     }
 
     var current: [ScooterDocument] { documents.filter { !$0.archived } }
@@ -151,10 +175,11 @@ final class DocumentStore: ObservableObject {
 
     // MARK: - Ändern
 
-    func add(_ document: ScooterDocument, pdf: Data) {
+    /// Wirft einen Fehler mit anzeigbarem Text, wenn PDF oder Liste nicht gespeichert werden konnten.
+    func add(_ document: ScooterDocument, pdf: Data) throws {
         var document = document
         document.fileName = "\(document.id.uuidString).pdf"
-        guard write(pdf, to: fileURL(for: document)) else { return }
+        try write(pdf, to: fileURL(for: document))
 
         if document.kind.replacesPrevious {
             for old in current where old.kind == document.kind {
@@ -166,16 +191,18 @@ final class DocumentStore: ObservableObject {
             }
         }
         documents.append(document)
-        save()
+        guard save() else { throw AppError(message: problem ?? "Speichern fehlgeschlagen.") }
     }
 
-    func update(_ document: ScooterDocument, newPDF: Data? = nil) {
-        guard let i = documents.firstIndex(where: { $0.id == document.id }) else { return }
+    func update(_ document: ScooterDocument, newPDF: Data? = nil) throws {
+        guard let i = documents.firstIndex(where: { $0.id == document.id }) else {
+            throw AppError(message: "Das Dokument wurde nicht mehr gefunden.")
+        }
         if let pdf = newPDF {
-            _ = write(pdf, to: fileURL(for: document))
+            try write(pdf, to: fileURL(for: document))
         }
         documents[i] = document
-        save()
+        guard save() else { throw AppError(message: problem ?? "Speichern fehlgeschlagen.") }
     }
 
     func setArchived(_ id: UUID, _ archived: Bool, save shouldSave: Bool = true) {
@@ -245,17 +272,31 @@ final class DocumentStore: ObservableObject {
         }
     }
 
-    private func write(_ data: Data, to url: URL) -> Bool {
-        (try? data.write(to: url, options: [.atomic, .completeFileProtection])) != nil
+    private func write(_ data: Data, to url: URL) throws {
+        do {
+            try data.write(to: url, options: [.atomic, .completeFileProtection])
+        } catch {
+            throw AppError(message: "Das PDF konnte nicht gespeichert werden: \(error.localizedDescription). \(AppInfo.versionText)")
+        }
     }
 
-    private func save() {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        if let data = try? encoder.encode(documents) {
-            try? data.write(to: indexURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    @discardableResult
+    private func save() -> Bool {
+        guard indexLoaded else {
+            problem = "Die Dokumentenliste ist noch nicht geladen. Bitte die App schließen und neu öffnen. \(AppInfo.versionText)"
+            return false
+        }
+        do {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            let data = try encoder.encode(documents)
+            try data.write(to: indexURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch {
+            problem = "Die Dokumentenliste konnte nicht gespeichert werden: \(error.localizedDescription). \(AppInfo.versionText)"
+            return false
         }
         scheduleReminders()
+        return true
     }
 
     // MARK: - Erinnerungen
@@ -307,10 +348,10 @@ extension DocumentStore {
         documents = []
 
         let lastYear = Calendar.current.date(byAdding: .year, value: -1, to: DocumentStore.insuranceYearEnd()) ?? Date()
-        add(ScooterDocument(kind: .insurance, title: "Versicherung 2025/26", insurer: "Muster-Versicherung AG",
+        try? add(ScooterDocument(kind: .insurance, title: "Versicherung 2025/26", insurer: "Muster-Versicherung AG",
                             plate: "812 KLM", contractNumber: "KV-2025-004711", validUntil: lastYear, fileName: ""),
             pdf: DocumentStore.demoPDF(title: "Versicherungsbestätigung 2025/26", lines: ["Kennzeichen 812 KLM"]))
-        add(ScooterDocument(kind: .insurance, title: "Versicherung 2026/27", insurer: "Muster-Versicherung AG",
+        try? add(ScooterDocument(kind: .insurance, title: "Versicherung 2026/27", insurer: "Muster-Versicherung AG",
                             plate: "347 BXT", contractNumber: "KV-2026-004711",
                             validUntil: DocumentStore.insuranceYearEnd(), fileName: ""),
             pdf: DocumentStore.demoPDF(title: "Versicherungsbestätigung 2026/27",
@@ -318,10 +359,10 @@ extension DocumentStore {
                                                "Fahrzeug: Segway-Ninebot KickScooter F2 Pro D",
                                                "Versicherungsjahr: 01.03.2026 – 28.02.2027",
                                                "Haftpflicht, Teilkasko"]))
-        add(ScooterDocument(kind: .permit, title: "Datenbestätigung F2 Pro D", fileName: ""),
+        try? add(ScooterDocument(kind: .permit, title: "Datenbestätigung F2 Pro D", fileName: ""),
             pdf: DocumentStore.demoPDF(title: "Datenbestätigung", lines: ["Elektrokleinstfahrzeug nach eKFV",
                                                                           "Modell 051203D", "Höchstgeschwindigkeit 20 km/h"]))
-        add(ScooterDocument(kind: .receipt, title: "Rechnung Fachhandel",
+        try? add(ScooterDocument(kind: .receipt, title: "Rechnung Fachhandel",
                             validUntil: Calendar.current.date(byAdding: .year, value: 2, to: Date()), fileName: ""),
             pdf: DocumentStore.demoPDF(title: "Rechnung", lines: ["Segway-Ninebot F2 Pro D", "699,00 EUR"]))
     }
